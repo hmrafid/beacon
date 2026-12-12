@@ -16,6 +16,14 @@ The server listens on port 8080.
 - http://localhost:8080/health returns `{"status":"ok"}`
 - http://localhost:8080/metrics returns Prometheus text metrics
 
+## Tests
+
+```bash
+npm test
+```
+
+Node's built-in test runner runs the endpoint tests. No extra packages are required. The tests cover `GET /`, `GET /health`, `GET /metrics`, and a missing URL.
+
 ## Configuration
 
 Every setting comes from an environment variable.
