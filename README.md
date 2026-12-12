@@ -14,6 +14,7 @@ The server listens on port 8080.
 
 - http://localhost:8080/ returns the hello message, status, and version
 - http://localhost:8080/health returns `{"status":"ok"}`
+- http://localhost:8080/metrics returns Prometheus text metrics
 
 ## Configuration
 
@@ -32,7 +33,21 @@ Example:
 PORT=8080 LOG_LEVEL=info ENVIRONMENT=development npm start
 ```
 
-Logs are JSON, one object per line, written to stdout. Health-check requests are logged at `debug`, so they stay out of the normal log stream.
+Logs are JSON, one object per line, written to stdout. Health-check requests and scrapes of `/metrics` are logged at `debug`, so they stay out of the normal log stream.
+
+## Metrics
+
+`GET /metrics` is the Prometheus scrape endpoint. The body is plain text, one sample per line.
+
+| Metric | Type | Meaning |
+| --- | --- | --- |
+| `http_requests_total` | counter | Completed requests, except scrapes of `/metrics` |
+| `http_request_errors_total` | counter | Responses with status 500 or higher |
+| `http_request_duration_seconds` | histogram | How long those requests took, in seconds |
+
+The counters have `method`, `path`, and `status` labels. The histogram has `method` and `path`. `path` is only ever `/`, `/health`, or `other`. Unknown URLs share `other`, so a scan of random paths cannot create a new time series for each URL. A 404 stays on `http_requests_total` with `status="404"` and does not increment the error counter.
+
+Scrapes of `/metrics` are left out of these numbers. Counting them would make the request rate measure the monitoring system itself.
 
 ## Shutdown
 

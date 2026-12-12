@@ -1,5 +1,6 @@
 import { loadConfig } from "./config.js";
 import { createLogger } from "./logger.js";
+import { createMetrics } from "./metrics.js";
 import { createServer } from "./server.js";
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -20,7 +21,8 @@ const logger = createLogger(config.logLevel, process.stdout, {
   version: config.version,
 });
 
-const server = createServer({ version: config.version, logger });
+const metrics = createMetrics();
+const server = createServer({ version: config.version, logger, metrics });
 
 let shuttingDown = false;
 
