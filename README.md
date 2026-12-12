@@ -24,6 +24,25 @@ npm test
 
 Node's built-in test runner runs the endpoint tests. No extra packages are required. The tests cover `GET /`, `GET /health`, `GET /metrics`, and a missing URL.
 
+## Container image
+
+Build and run the production image:
+
+```bash
+docker build -t beacon:local .
+docker run --rm -p 8080:8080 beacon:local
+```
+
+The container listens on port 8080. Open http://localhost:8080/health to check it. `docker stop` sends `SIGTERM`, and the process shuts down the same way it does locally.
+
+The Dockerfile has two stages. The first uses Node 22.22.1 on Debian and runs `npm ci`, so dependencies are installed from `package-lock.json`. The final stage is Google's distroless Node 22 image. It contains Node and the application, and it has no shell and no package manager. The process runs as the non-root user `nonroot` (uid 65532). Docker calls `GET /health` every 30 seconds.
+
+Both base images are pinned by digest, with the version tag kept beside the digest so a reader can see what that digest is. The built image is **140 MB** (147,192,831 bytes).
+
+The image sets `PORT=8080`, `LOG_LEVEL=info`, and `ENVIRONMENT=production`. Override any of them with `docker run -e`.
+
+`.dockerignore` keeps Git metadata, tests, docs, and local env files out of the build context, so they are not copied into the image.
+
 ## Configuration
 
 Every setting comes from an environment variable.
