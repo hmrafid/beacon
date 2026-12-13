@@ -8,4 +8,11 @@ health_log.txt
 .terraform/
 *.tfstate
 *.tfstate.*
+*.tfstate.backup
+terraform.tfvars
+*.auto.tfvars
+backend.hcl
+crash.log
+override.tf
+override.tf.json
 .DS_Store

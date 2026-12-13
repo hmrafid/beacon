@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+
+dnf install -y docker
+systemctl enable --now docker
+
+docker run -d \
+  --name beacon \
+  --restart unless-stopped \
+  --publish 8080:8080 \
+  --log-driver awslogs \
+  --log-opt awslogs-region=${aws_region} \
+  --log-opt awslogs-group=${log_group} \
+  --log-opt awslogs-stream=beacon \
+  ${container_image}

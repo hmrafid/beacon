@@ -1,0 +1,4 @@
+bucket         = "replace-with-the-bootstrap-bucket-name"
+region         = "us-east-1"
+dynamodb_table = "beacon-terraform-locks"
+key            = "beacon/staging/terraform.tfstate"

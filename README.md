@@ -60,6 +60,51 @@ No extra secret is required. Actions provides `GITHUB_TOKEN`, and the workflow g
 
 This workflow publishes the image. It does not deploy it to a server yet.
 
+## Terraform
+
+The AWS account is not active yet, so nothing in this section has been applied. The files under `terraform/` are ready for a later `plan` and `apply`.
+
+`terraform/` describes one small deployment target:
+
+- An EC2 instance in the default VPC, unless you set `vpc_id`.
+- A security group that allows inbound traffic only on port 8080. SSH is not open. Later deploys can use Session Manager.
+- An instance role with no access keys. It can write to this stack's CloudWatch log group, and it has the AWS-managed Session Manager policy.
+- User data that installs Docker and runs the GHCR image. Container logs go to CloudWatch. The log group keeps them for 14 days by default.
+- The image must be public, or the instance cannot pull it. No registry password is stored on the instance.
+
+The same code is used for staging and production. `environment` must be `staging` or `production`. Each one needs its own state file. `backend.hcl.example` shows a staging key of `beacon/staging/terraform.tfstate`. For production, copy that file again and change the key to `beacon/production/terraform.tfstate`. Copy `terraform.tfvars.example` to `terraform.tfvars` and set the image tag, preferably `ghcr.io/hmrafid/beacon:sha-<commit>`. Both local files are gitignored.
+
+Remote state is S3 with a DynamoDB lock. The bucket cannot be created by the same state it is meant to store, so `terraform/bootstrap/` creates the bucket and lock table with local state. Run that once, when AWS credentials work:
+
+```bash
+cd terraform/bootstrap
+cp terraform.tfvars.example terraform.tfvars
+# edit state_bucket_name so it is globally unique
+terraform init
+terraform apply
+```
+
+Then point the main stack at that bucket:
+
+```bash
+cd terraform
+cp backend.hcl.example backend.hcl
+cp terraform.tfvars.example terraform.tfvars
+# edit both files
+terraform init -backend-config=backend.hcl
+terraform plan
+terraform apply
+```
+
+Until the account is active, syntax can be checked without AWS:
+
+```bash
+terraform -chdir=terraform init -backend=false
+terraform -chdir=terraform validate
+terraform -chdir=terraform/bootstrap init -backend=false
+terraform -chdir=terraform/bootstrap validate
+```
+
 ## Container image
 
 Build and run the production image:
