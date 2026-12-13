@@ -24,6 +24,19 @@ npm test
 
 Node's built-in test runner runs the endpoint tests. No extra packages are required. The tests cover `GET /`, `GET /health`, `GET /metrics`, and a missing URL.
 
+Lint the code, and print a coverage report, with:
+
+```bash
+npm run lint
+npm run test:coverage
+```
+
+`npm run test:coverage` writes `coverage/lcov.info`. That directory is gitignored. The report counts files the tests actually load. `src/server.js` and `src/metrics.js` are covered. `src/config.js`, `src/logger.js`, and `src/index.js` are not loaded by these tests yet, so they do not appear in the table.
+
+## Pull request checks
+
+Every pull request runs `.github/workflows/pull-request.yml`. The job installs dependencies with `npm ci`, lints, runs the tests, prints the coverage report, and uploads `coverage/lcov.info` as an artifact named `coverage`. The same Node version as the container image is used, 22.22.1. A direct push to `main` does not run this workflow.
+
 ## Container image
 
 Build and run the production image:
