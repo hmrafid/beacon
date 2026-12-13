@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   test:
-    name: Lint, test, and coverage
+    name: Lint, test, and scan
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repository
@@ -41,3 +41,12 @@ jobs:
           name: coverage
           path: coverage/lcov.info
           if-no-files-found: error
+
+      - name: Build image
+        run: docker build -t beacon:pr .
+
+      - name: Report high and critical vulnerabilities
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache/trivy aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 beacon:pr
+
+      - name: Fail on critical vulnerabilities
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache/trivy aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --scanners vuln --severity CRITICAL --exit-code 1 beacon:pr

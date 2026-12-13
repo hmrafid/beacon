@@ -7,7 +7,7 @@ RUN npm ci --omit=dev
 
 COPY src ./src
 
-FROM gcr.io/distroless/nodejs22-debian12:nonroot@sha256:13593b7570658e8477de39e2f4a1dd25db2f836d68a0ba771251572d23bb4f8e
+FROM gcr.io/distroless/nodejs22-debian13:nonroot@sha256:985b7a195968208e02e7af9713e0941b395b71a0cc861f218991076a73a28533
 
 ARG VERSION=0.1.0
 ARG REVISION=unknown

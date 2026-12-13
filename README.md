@@ -35,7 +35,7 @@ npm run test:coverage
 
 ## Pull request checks
 
-Every pull request runs `.github/workflows/pull-request.yml`. The job lints the Dockerfile with hadolint, installs dependencies with `npm ci`, lints the JavaScript, runs the tests, prints the coverage report, and uploads `coverage/lcov.info` as an artifact named `coverage`. The same Node version as the container image is used, 22.22.1. A direct push to `main` does not run this workflow.
+Every pull request runs `.github/workflows/pull-request.yml`. The job lints the Dockerfile with hadolint, installs dependencies with `npm ci`, lints the JavaScript, runs the tests, prints the coverage report, and uploads `coverage/lcov.info` as an artifact named `coverage`. It then builds the image and scans it with Trivy 0.77.0. High and critical findings are printed. A critical finding fails the job. The same Node version as the container image is used, 22.22.1. A direct push to `main` does not run this workflow.
 
 Run the Dockerfile check locally with the same pinned hadolint image:
 
@@ -56,9 +56,11 @@ docker run --rm -p 8080:8080 beacon:local
 
 The container listens on port 8080. Open http://localhost:8080/health to check it. `docker stop` sends `SIGTERM`, and the process shuts down the same way it does locally.
 
-The Dockerfile has two stages. The first uses Node 22.22.1 on Debian and runs `npm ci`, so dependencies are installed from `package-lock.json`. The final stage is Google's distroless Node 22 image. It contains Node and the application, and it has no shell and no package manager. The process runs as the non-root user `nonroot` (uid 65532). Docker calls `GET /health` every 30 seconds.
+The Dockerfile has two stages. The first uses Node 22.22.1 on Debian and runs `npm ci`, so dependencies are installed from `package-lock.json`. The final stage is Google's distroless Node 22 image on Debian 13. It contains Node and the application, and it has no shell and no package manager. The process runs as the non-root user `nonroot` (uid 65532). Docker calls `GET /health` every 30 seconds.
 
-Both base images are pinned by digest, with the version tag kept beside the digest so a reader can see what that digest is. The built image is **140 MB** (147,192,831 bytes).
+The Debian 12 distroless image still contains a critical OpenSSL vulnerability, CVE-2026-31789, and that tag has not been rebuilt with the fix. The Debian 13 non-root image has no high or critical findings, so the final stage uses that image instead.
+
+Both base images are pinned by digest, with the version tag kept beside the digest so a reader can see what that digest is. The built image is **146 MB** (152,642,297 bytes).
 
 The image sets `PORT=8080`, `LOG_LEVEL=info`, and `ENVIRONMENT=production`. Override any of them with `docker run -e`.
 
