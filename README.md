@@ -45,6 +45,21 @@ docker run --rm -i hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb102
 
 No output and an exit code of 0 means the Dockerfile passed. Hadolint looks for unsafe or inefficient image instructions, such as an unpinned base image or a container left running as root.
 
+## Release image
+
+A push to `main` runs `.github/workflows/release.yml`. It builds one image for `linux/amd64` and `linux/arm64`, reuses cached layers from the previous run, and pushes it to GitHub Container Registry.
+
+The image is `ghcr.io/hmrafid/beacon`. Each push receives two tags:
+
+- `0.1.0`, the `version` in `package.json`. Change that field to publish a new semantic version.
+- `sha-<commit>`, the full git commit SHA. This tag identifies one build. Use it when you deploy or roll back.
+
+There is no `latest` tag. The version tag can move if that version is built again. The SHA tag stays on the commit that produced it.
+
+No extra secret is required. Actions provides `GITHUB_TOKEN`, and the workflow grants it `packages: write` so it can push to GHCR. The first push creates the package. GitHub keeps a new package private until you change its visibility. To pull it, run `docker login ghcr.io` with a personal access token that can read packages, or mark the package public in the repository's package settings.
+
+This workflow publishes the image. It does not deploy it to a server yet.
+
 ## Container image
 
 Build and run the production image:
