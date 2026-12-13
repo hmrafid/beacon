@@ -43,6 +43,18 @@ The image sets `PORT=8080`, `LOG_LEVEL=info`, and `ENVIRONMENT=production`. Over
 
 `.dockerignore` keeps Git metadata, tests, docs, and local env files out of the build context, so they are not copied into the image.
 
+## Docker Compose
+
+Compose builds the same image and runs it on port 8080:
+
+```bash
+docker compose up --build
+```
+
+Stop it with Ctrl+C, or run `docker compose up -d` and later `docker compose down`.
+
+The service restarts unless you stop it yourself. Docker calls `GET /health` every 30 seconds, using the same check as the Dockerfile. The container may use at most half a CPU and 128 MB of memory. Compose sets `ENVIRONMENT=development` for this local run. The image default remains `production` when you start it with `docker run` and do not override that variable.
+
 ## Configuration
 
 Every setting comes from an environment variable.

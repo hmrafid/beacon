@@ -1,0 +1,32 @@
+services:
+  beacon:
+    build: .
+    image: beacon:local
+    container_name: beacon
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      LOG_LEVEL: info
+      ENVIRONMENT: development
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/nodejs/bin/node",
+          "-e",
+          "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/health').then((response)=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 128M
+        reservations:
+          cpus: "0.10"
+          memory: 64M
