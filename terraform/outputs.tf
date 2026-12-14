@@ -12,3 +12,8 @@ output "log_group_name" {
   description = "CloudWatch log group that receives container logs."
   value       = aws_cloudwatch_log_group.beacon.name
 }
+
+output "deploy_role_arn" {
+  description = "Role ARN for the GitHub variable AWS_DEPLOY_ROLE_ARN. Null when enable_github_deploy is false."
+  value       = try(aws_iam_role.github_deploy[0].arn, null)
+}

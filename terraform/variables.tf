@@ -43,3 +43,15 @@ variable "log_retention_days" {
   type        = number
   default     = 14
 }
+
+variable "enable_github_deploy" {
+  description = "Create the GitHub Actions deploy role. Turn this on for one environment only. The GitHub OIDC provider is account-wide, so a second environment must leave it false."
+  type        = bool
+  default     = true
+}
+
+variable "github_repository" {
+  description = "GitHub repository allowed to deploy, as owner/name. Only pushes to main can assume the role."
+  type        = string
+  default     = "hmrafid/beacon"
+}

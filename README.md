@@ -48,7 +48,7 @@ No output and an exit code of 0 means the Dockerfile passed. Hadolint looks for 
 Run the same ShellCheck the workflow uses:
 
 ```bash
-docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d system_health.sh
+docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d system_health.sh scripts/deploy-beacon.sh scripts/ssm-deploy.sh
 ```
 
 ## Release image
@@ -62,9 +62,13 @@ The image is `ghcr.io/hmrafid/beacon`. Each push receives two tags:
 
 There is no `latest` tag. The version tag can move if that version is built again. The SHA tag stays on the commit that produced it.
 
-No extra secret is required. Actions provides `GITHUB_TOKEN`, and the workflow grants it `packages: write` so it can push to GHCR. The first push creates the package. GitHub keeps a new package private until you change its visibility. To pull it, run `docker login ghcr.io` with a personal access token that can read packages, or mark the package public in the repository's package settings.
+No extra secret is required to publish. Actions provides `GITHUB_TOKEN`, and the workflow grants it `packages: write` so it can push to GHCR. The first push creates the package. GitHub keeps a new package private until you change its visibility. The EC2 instance pulls the image without a registry password, so the package must be public. Mark it public in the repository's package settings.
 
-This workflow publishes the image. It does not deploy it to a server yet.
+After the image is published, the same workflow deploys `sha-<commit>` to the running staging instance. It does not deploy production. GitHub assumes the role in the repository variable `AWS_DEPLOY_ROLE_ARN` through OpenID Connect. There is no stored AWS access key. Terraform output `deploy_role_arn` is the value of that variable. Set `enable_github_deploy` on one environment only, because the GitHub identity provider is account-wide. A second environment leaves it false.
+
+The deploy job finds the instance by the `Project=beacon` and `Environment=staging` tags, then sends `scripts/deploy-beacon.sh` through Session Manager. The script starts the new container with the same CloudWatch log settings as user data. It calls `http://127.0.0.1:8080/health` on the instance. The runner then calls `http://<public-ip>:8080/health` from outside. If either check fails, the script starts the image that was running before this deploy. The job fails after that rollback so the red workflow is visible. Save that workflow log for the assessment evidence once a run succeeds.
+
+The instance has to be running. Apply the staging stack first. A push made while the instance is destroyed fails the deploy job and still publishes the image. Re-run the deploy job after the instance and the role exist.
 
 ## Terraform
 
@@ -75,6 +79,7 @@ This account was created with the new AWS free plan. AWS places that project in 
 - An EC2 instance in the default VPC, unless you set `vpc_id`.
 - A security group that allows inbound traffic only on port 8080. SSH is not open. Later deploys can use Session Manager.
 - An instance role with no access keys. It can write to this stack's CloudWatch log group, and it has the AWS-managed Session Manager policy.
+- A deploy role, when `enable_github_deploy` is true, that GitHub Actions assumes for the staging deploy. Copy the `deploy_role_arn` output into the repository variable `AWS_DEPLOY_ROLE_ARN`. Leave `enable_github_deploy` false on a second environment.
 - User data that installs Docker and runs the GHCR image. Container logs go to CloudWatch. The log group keeps them for 14 days by default.
 - The image must be public, or the instance cannot pull it. No registry password is stored on the instance.
 
