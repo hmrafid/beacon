@@ -211,9 +211,17 @@ The service restarts unless you stop it yourself. Docker calls `GET /health` eve
 docker compose --profile monitoring up
 ```
 
-Prometheus reads `monitoring/prometheus.yml` and calls `http://beacon:8080/metrics` every 15 seconds. That name, `beacon`, is the Compose service name. It works only on the internal Docker network. Prometheus does not publish a port to your machine, and inside its container it listens only on `127.0.0.1:9090`. It keeps the scraped samples for 15 days, then deletes older ones.
+Prometheus reads `monitoring/prometheus.yml` and, every 15 seconds, collects three jobs:
 
-Beacon stays on http://localhost:8080. Prometheus is the first piece of the monitoring stack. Grafana is not here yet, so there is no dashboard to screenshot.
+- `beacon` at `http://beacon:8080/metrics`, the application's own counters.
+- `node` at `node-exporter:9100`, the laptop's CPU, memory, disk, and network.
+- `cadvisor` at `cadvisor:8080`, CPU and memory for each container.
+
+Those names work only on the internal Docker network. None of Prometheus, Node Exporter, or cAdvisor publishes a port to your machine. Prometheus listens only on `127.0.0.1:9090` inside its container. It keeps samples for 15 days, then deletes older ones.
+
+Node Exporter needs to see the host, so it is given read-only views of `/proc`, `/sys`, and `/`, and it shares the host's process list (`pid: host`). cAdvisor needs to see Docker's containers, so it is privileged and can read `/var/run`, `/sys`, `/var/lib/docker`, and `/dev/disk`. Those mounts are read-only except for the privileged process itself. Beacon does not get any of that access.
+
+Beacon stays on http://localhost:8080. Grafana is not here yet, so there is no dashboard to screenshot.
 
 ## Configuration
 
