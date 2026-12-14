@@ -105,6 +105,34 @@ terraform -chdir=terraform/bootstrap init -backend=false
 terraform -chdir=terraform/bootstrap validate
 ```
 
+## Kubernetes
+
+The manifests in `k8s/` run Beacon on a local cluster (kind, minikube, or k3d). No cluster is required to read them. This machine does not have one yet, so they have not been applied.
+
+The Deployment keeps 2 pods. A rolling update starts a new pod before it removes an old one (`maxUnavailable: 0`), and a pod only counts as available after `/health` succeeds. That is what makes the update zero-downtime. Each container asks for 100m CPU and 64Mi of memory, and it is capped at 500m CPU and 128Mi. It runs as uid 65532, which is the distroless `nonroot` user, with a read-only root filesystem. `/tmp` and `/home/nonroot` are small empty volumes so Node can write temporary files without making the rest of the filesystem writable.
+
+`10-configmap.yaml` holds `PORT`, `LOG_LEVEL`, and `ENVIRONMENT`. Those are not secret. The app has no confidential setting today. The Deployment still reads `APP_TOKEN` from a Secret so the pattern is in place. The value is created on the cluster and is not stored in git:
+
+```bash
+kubectl apply -f k8s/00-namespace.yaml
+kubectl apply -f k8s/10-configmap.yaml
+kubectl -n beacon create secret generic beacon \
+  --from-literal=app-token="$APP_TOKEN"
+kubectl apply -f k8s/
+```
+
+`APP_TOKEN` must already be set in your shell. There is no Ingress controller in this local setup. Reach the Service with:
+
+```bash
+kubectl -n beacon port-forward svc/beacon 8080:8080
+```
+
+Then open http://localhost:8080/health. The image is `beacon:local` with `imagePullPolicy: IfNotPresent`. A local cluster cannot see your Docker images until you load them, for example `kind load docker-image beacon:local`.
+
+The HorizontalPodAutoscaler adds pods when average CPU stays above 70%, up to 4 pods, and never goes below 2. It does nothing until the cluster has a metrics server.
+
+On EKS the same Deployment stays. The differences are around it: an ingress controller and a load balancer instead of `port-forward`, a secret store such as AWS Secrets Manager or External Secrets instead of a hand-typed Secret, cluster-autoscaler or Karpenter for nodes, and an IAM role for the service account if the pod needed AWS access. This app only needs that role if it calls AWS. The instance role in Terraform is for the EC2 host, not for these pods.
+
 ## Container image
 
 Build and run the production image:
