@@ -231,7 +231,25 @@ docker compose --profile monitoring up
 
 Open http://localhost:3000 and sign in as `admin` with the password from `.env`. `.env` is gitignored. Sign-up is turned off, so there is no second account.
 
-`monitoring/grafana/provisioning/datasources/prometheus.yml` adds Prometheus as the default data source. `loki.yml` in the same directory adds Loki. Grafana reads both files at startup. The data sources are not editable in the UI, so the files stay the source of truth. Grafana asks Prometheus at `http://prometheus:9090` and Loki at `http://loki:3100`, both over the Docker network. There are no dashboards yet, so there is nothing to screenshot.
+`monitoring/grafana/provisioning/datasources/prometheus.yml` adds Prometheus as the default data source. `loki.yml` in the same directory adds Loki. Grafana reads both files at startup. The data sources are not editable in the UI, so the files stay the source of truth. Grafana asks Prometheus at `http://prometheus:9090` and Loki at `http://loki:3100`, both over the Docker network.
+
+## Dashboards
+
+`monitoring/grafana/provisioning/dashboards/dashboards.yml` tells Grafana to load every JSON file in `monitoring/grafana/dashboards/` into a folder named Beacon. The UI cannot save changes back to those files. Edit the JSON and restart Grafana.
+
+Three dashboards are provisioned:
+
+- **Application** (`beacon-application`): request rate, the share of responses with status 500 or higher, and the 50th, 95th, and 99th percentile of `http_request_duration_seconds`. A log panel on the same page shows `{service="beacon"}`. A 404 stays in the request rate and in the logs, and it does not increase the error rate.
+- **Host** (`beacon-host`): CPU, memory, disk, and network from Node Exporter. Disk leaves out tmpfs. Network leaves out the loopback interface.
+- **Containers** (`beacon-containers`): CPU and memory for each Compose container from cAdvisor. cAdvisor also reports every process on the laptop, so the queries keep only containers in the Compose project `beacon`. Memory is drawn against the limit only when a limit is set. Beacon's limit is 128 MB. The other containers have no limit, so they appear in the memory graph and not in the "against the limit" graph.
+
+Open them at:
+
+- http://localhost:3000/d/beacon-application
+- http://localhost:3000/d/beacon-host
+- http://localhost:3000/d/beacon-containers
+
+Take one screenshot of each page for the assessment evidence.
 
 ## Logs
 
