@@ -203,6 +203,18 @@ Stop it with Ctrl+C, or run `docker compose up -d` and later `docker compose dow
 
 The service restarts unless you stop it yourself. Docker calls `GET /health` every 30 seconds, using the same check as the Dockerfile. The container may use at most half a CPU and 128 MB of memory. Compose sets `ENVIRONMENT=development` for this local run. The image default remains `production` when you start it with `docker run` and do not override that variable.
 
+## Prometheus
+
+`docker compose up` starts only Beacon. To also start Prometheus:
+
+```bash
+docker compose --profile monitoring up
+```
+
+Prometheus reads `monitoring/prometheus.yml` and calls `http://beacon:8080/metrics` every 15 seconds. That name, `beacon`, is the Compose service name. It works only on the internal Docker network. Prometheus does not publish a port to your machine, and inside its container it listens only on `127.0.0.1:9090`. It keeps the scraped samples for 15 days, then deletes older ones.
+
+Beacon stays on http://localhost:8080. Prometheus is the first piece of the monitoring stack. Grafana is not here yet, so there is no dashboard to screenshot.
+
 ## Configuration
 
 Every setting comes from an environment variable.
