@@ -1,0 +1,6 @@
+[Unit]
+Description=Record CPU, memory, disk, load, and top processes
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/system_health.sh --log-file /var/log/system-health/health_log.txt

@@ -5,6 +5,7 @@ node_modules/
 coverage/
 *.log
 health_log.txt
+health_log.txt.1
 .terraform/
 *.tfstate
 *.tfstate.*

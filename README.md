@@ -264,6 +264,34 @@ Take one screenshot of each page for the assessment evidence.
 
 Open http://localhost:3000/alerting/list and look in the Beacon folder.
 
+## System health script
+
+`system_health.sh` is for a server, not for Beacon's `/health` endpoint. It samples the machine for one second, then prints CPU usage, memory usage, every mounted filesystem, the load average, and the top 5 processes by memory. It appends that same report to `health_log.txt`. Both `health_log.txt` and the rotated `health_log.txt.1` are gitignored.
+
+```bash
+./system_health.sh
+./system_health.sh --json
+./system_health.sh --help
+```
+
+`--cpu`, `--mem`, and `--disk` change the warning levels. The defaults are 90, 85, and 80. A real filesystem at or above the disk flag prints `[WARNING]`. tmpfs and the other virtual filesystems are listed and are not judged, because a small tmpfs is often nearly full. Disk or memory at 95%, or CPU at 98%, prints `[CRITICAL]`. The exit code is `0` when nothing crossed a line, `1` for a warning, and `2` for a critical level. `--json` prints one JSON object instead of the text report. The log rotates to `health_log.txt.1` once it reaches 1 MiB.
+
+To run it every 5 minutes, install the script and the timer:
+
+```bash
+sudo install -m 0755 system_health.sh /usr/local/bin/system_health.sh
+sudo install -d /var/log/system-health
+sudo cp systemd/system-health.service systemd/system-health.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now system-health.timer
+```
+
+The timer uses `OnCalendar=*:0/5`. A cron line does the same job:
+
+```cron
+*/5 * * * * /usr/local/bin/system_health.sh --log-file /var/log/system-health/health_log.txt
+```
+
 ## Logs
 
 Beacon writes one JSON object per line to stdout. Alloy reads those lines from Docker and pushes them to Loki. Loki stores them. Grafana reads them through the Loki data source.
