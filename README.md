@@ -251,6 +251,19 @@ Open them at:
 
 Take one screenshot of each page for the assessment evidence.
 
+## Alerts
+
+`monitoring/grafana/provisioning/alerting/rules.yml` adds four rules. Grafana evaluates the group every minute and lists the rules on the Alerting page. The files are the source of truth, the same way the dashboards are. No notification channel is configured, because this project has no on-call destination. A firing rule is visible in Grafana. It is not emailed or sent to a chat.
+
+| Rule | Fires when | Why this threshold |
+| --- | --- | --- |
+| Beacon is down | `up{job="beacon"}` stays below 1 for 1 minute, or the series disappears | Scrapes happen every 15 seconds. One missed scrape is not an outage. A full minute means the process is gone. |
+| Error rate | More than 5 percent of requests are status 500 or higher for 5 minutes, and traffic is above 0.1 requests per second | A 404 is not an error. One failure while the service is quiet would be 100 percent, so the rule also requires real traffic. |
+| Latency | p95 of `http_request_duration_seconds` stays above 1 second for 5 minutes | Beacon normally answers in a few milliseconds. One second means requests are stuck. Five minutes ignores a single slow request. |
+| Memory | Beacon's working set stays above 80 percent of its 128 MB limit for 10 minutes | 80 percent is close to the point where the container is killed. Ten minutes ignores a short spike at startup. Normal local use is about 17 percent. |
+
+Open http://localhost:3000/alerting/list and look in the Beacon folder.
+
 ## Logs
 
 Beacon writes one JSON object per line to stdout. Alloy reads those lines from Docker and pushes them to Loki. Loki stores them. Grafana reads them through the Loki data source.

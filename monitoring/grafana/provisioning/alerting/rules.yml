@@ -1,0 +1,227 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: beacon
+    folder: Beacon
+    interval: 1m
+    rules:
+      - uid: beacon_down
+        title: Beacon is down
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 300
+              to: 0
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: up{job="beacon"}
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              conditions:
+                - evaluator:
+                    params: [1]
+                    type: lt
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: B
+              type: threshold
+        dashboardUid: beacon-application
+        panelId: 1
+        noDataState: Alerting
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: Prometheus has not scraped Beacon successfully for 1 minute.
+          description: Scrapes happen every 15 seconds. One missed scrape is not an outage. A full minute means the process is gone.
+        labels:
+          severity: critical
+
+      - uid: beacon_error_rate
+        title: Beacon error rate is above 5 percent
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 300
+              to: 0
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: ((sum(rate(http_request_errors_total{job="beacon"}[5m])) or vector(0)) / clamp_min(sum(rate(http_requests_total{job="beacon"}[5m])), 1e-9) > bool 0.05) * (sum(rate(http_requests_total{job="beacon"}[5m])) > bool 0.1)
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              conditions:
+                - evaluator:
+                    params: [0]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: B
+              type: threshold
+        dashboardUid: beacon-application
+        panelId: 2
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: More than 5 percent of requests have failed for 5 minutes.
+          description: Only status 500 and higher count as errors. The rule also requires more than 0.1 requests per second, so one failure during a quiet period does not fire. A 404 does not count.
+        labels:
+          severity: warning
+
+      - uid: beacon_latency_p95
+        title: Beacon p95 latency is above 1 second
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 300
+              to: 0
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="beacon"}[5m])))
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              conditions:
+                - evaluator:
+                    params: [1]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: B
+              type: threshold
+        dashboardUid: beacon-application
+        panelId: 3
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: The 95th percentile request latency has been above 1 second for 5 minutes.
+          description: Beacon normally answers in a few milliseconds. One second means requests are stuck. Five minutes ignores a single slow request.
+        labels:
+          severity: warning
+
+      - uid: beacon_memory
+        title: Beacon memory is above 80 percent of its limit
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 300
+              to: 0
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: 100 * sum(container_memory_working_set_bytes{job="cadvisor",name="beacon",container_label_com_docker_compose_project="beacon"}) / sum(container_spec_memory_limit_bytes{job="cadvisor",name="beacon",container_label_com_docker_compose_project="beacon"})
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              conditions:
+                - evaluator:
+                    params: [80]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: B
+              type: threshold
+        dashboardUid: beacon-containers
+        panelId: 3
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: Beacon is using more than 80 percent of its 128 MB memory limit.
+          description: The container is near the point where it gets killed. Ten minutes ignores a short spike at startup. It is about 17 percent in normal local use.
+        labels:
+          severity: warning
