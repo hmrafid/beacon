@@ -35,7 +35,7 @@ npm run test:coverage
 
 ## Pull request checks
 
-Every pull request runs `.github/workflows/pull-request.yml`. The job lints the Dockerfile with hadolint, installs dependencies with `npm ci`, lints the JavaScript, runs the tests, prints the coverage report, and uploads `coverage/lcov.info` as an artifact named `coverage`. It then builds the image and scans it with Trivy 0.77.0. High and critical findings are printed. A critical finding fails the job. The same Node version as the container image is used, 22.22.1. A direct push to `main` does not run this workflow.
+Every pull request runs `.github/workflows/pull-request.yml`. The job lints the Dockerfile with hadolint, lints `system_health.sh` with ShellCheck 0.11.0, installs dependencies with `npm ci`, lints the JavaScript, runs the tests, prints the coverage report, and uploads `coverage/lcov.info` as an artifact named `coverage`. It then builds the image and scans it with Trivy 0.77.0. High and critical findings are printed. A critical finding fails the job. A ShellCheck warning fails the job too. The same Node version as the container image is used, 22.22.1. A direct push to `main` does not run this workflow.
 
 Run the Dockerfile check locally with the same pinned hadolint image:
 
@@ -44,6 +44,12 @@ docker run --rm -i hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb102
 ```
 
 No output and an exit code of 0 means the Dockerfile passed. Hadolint looks for unsafe or inefficient image instructions, such as an unpinned base image or a container left running as root.
+
+Run the same ShellCheck the workflow uses:
+
+```bash
+docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d system_health.sh
+```
 
 ## Release image
 
