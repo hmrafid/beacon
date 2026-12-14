@@ -205,11 +205,7 @@ The service restarts unless you stop it yourself. Docker calls `GET /health` eve
 
 ## Prometheus
 
-`docker compose up` starts only Beacon. To also start Prometheus:
-
-```bash
-docker compose --profile monitoring up
-```
+`docker compose up` starts only Beacon. The monitoring profile starts Prometheus, Node Exporter, cAdvisor, and Grafana together. Grafana refuses to start until `GRAFANA_ADMIN_PASSWORD` is set, so create `.env` first. The commands are in the Grafana section below.
 
 Prometheus reads `monitoring/prometheus.yml` and, every 15 seconds, collects three jobs:
 
@@ -217,11 +213,25 @@ Prometheus reads `monitoring/prometheus.yml` and, every 15 seconds, collects thr
 - `node` at `node-exporter:9100`, the laptop's CPU, memory, disk, and network.
 - `cadvisor` at `cadvisor:8080`, CPU and memory for each container.
 
-Those names work only on the internal Docker network. None of Prometheus, Node Exporter, or cAdvisor publishes a port to your machine. Prometheus listens only on `127.0.0.1:9090` inside its container. It keeps samples for 15 days, then deletes older ones.
+Those names work only on the internal Docker network. None of Prometheus, Node Exporter, or cAdvisor publishes a port to your machine. Prometheus listens on port 9090 inside the Docker network so Grafana can reach `prometheus:9090`. That port is not mapped to the laptop. Prometheus keeps samples for 15 days, then deletes older ones.
 
 Node Exporter needs to see the host, so it is given read-only views of `/proc`, `/sys`, and `/`, and it shares the host's process list (`pid: host`). cAdvisor needs to see Docker's containers, so it is privileged and can read `/var/run`, `/sys`, `/var/lib/docker`, and `/dev/disk`. Those mounts are read-only except for the privileged process itself. Beacon does not get any of that access.
 
-Beacon stays on http://localhost:8080. Grafana is not here yet, so there is no dashboard to screenshot.
+Beacon stays on http://localhost:8080.
+
+## Grafana
+
+The same monitoring profile starts Grafana 13.4.0. It is the only monitoring service with a port on your machine, and that port is bound to this computer only:
+
+```bash
+cp .env.example .env
+# set GRAFANA_ADMIN_PASSWORD in .env
+docker compose --profile monitoring up
+```
+
+Open http://localhost:3000 and sign in as `admin` with the password from `.env`. `.env` is gitignored. Sign-up is turned off, so there is no second account.
+
+`monitoring/grafana/provisioning/datasources/prometheus.yml` adds Prometheus as the default data source. Grafana reads that file at startup. The data source is not editable in the UI, so the file stays the source of truth. Grafana asks Prometheus at `http://prometheus:9090` over the Docker network. There are no dashboards yet, so there is nothing to screenshot.
 
 ## Configuration
 
