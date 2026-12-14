@@ -131,6 +131,43 @@ Then open http://localhost:8080/health. The image is `beacon:local` with `imageP
 
 The HorizontalPodAutoscaler adds pods when average CPU stays above 70%, up to 4 pods, and never goes below 2. It does nothing until the cluster has a metrics server.
 
+### Rolling update and rollback
+
+This was run on a local kind cluster named `beacon`. The image `beacon:local` was loaded into the cluster, then tagged `beacon:v2` and loaded again. Both tags are the same application bits. The tag change is what makes Kubernetes replace the pods.
+
+```bash
+kind create cluster --name beacon
+kind load docker-image beacon:local beacon:v2 --name beacon
+kubectl apply -f k8s/00-namespace.yaml
+kubectl apply -f k8s/10-configmap.yaml
+kubectl -n beacon create secret generic beacon --from-literal=app-token="$APP_TOKEN"
+kubectl apply -f k8s/
+kubectl -n beacon rollout status deployment/beacon
+```
+
+```text
+deployment "beacon" successfully rolled out
+```
+
+A pod inside the cluster called `GET /health` on the Service every 200ms while the image changed to `beacon:v2` and was then rolled back:
+
+```bash
+kubectl -n beacon set image deployment/beacon beacon=beacon:v2
+kubectl -n beacon rollout status deployment/beacon
+kubectl -n beacon rollout undo deployment/beacon
+kubectl -n beacon rollout status deployment/beacon
+```
+
+```text
+deployment.apps/beacon image updated
+deployment "beacon" successfully rolled out
+deployment.apps/beacon rolled back
+deployment "beacon" successfully rolled out
+ok=45 fail=1
+```
+
+45 health checks succeeded and 1 failed across the update and the undo. `maxUnavailable: 0` keeps an old pod serving until a new one is ready. One request can still land on a pod that has just started shutting down. `kubectl rollout undo` does not rewrite the `last-applied-configuration` annotation, so a later `kubectl apply -f k8s/` is what puts the Deployment back in line with the files. After the undo, the running pods were on `beacon:local` again.
+
 On EKS the same Deployment stays. The differences are around it: an ingress controller and a load balancer instead of `port-forward`, a secret store such as AWS Secrets Manager or External Secrets instead of a hand-typed Secret, cluster-autoscaler or Karpenter for nodes, and an IAM role for the service account if the pod needed AWS access. This app only needs that role if it calls AWS. The instance role in Terraform is for the EC2 host, not for these pods.
 
 ## Container image
