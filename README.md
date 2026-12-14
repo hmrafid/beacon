@@ -1,10 +1,15 @@
 # Beacon
 
-Small web service for a DevOps take-home assessment. This repository is being built one step at a time.
+Small web service for a DevOps take-home assessment. One Node process serves `GET /`, `GET /health`, and `GET /metrics`. GitHub Actions builds the image and deploys it to a staging EC2 instance. The same application can run on a local Kubernetes cluster. Prometheus, Grafana, Loki, and Alloy show its metrics and logs.
+
+## Prerequisites
+
+- Node.js 22 or newer, to run the app and the tests outside Docker.
+- Docker with Compose, to build the image and start the monitoring stack.
+- Terraform 1.5 or newer and the AWS CLI, to create the Sydney stack. The account home region is `ap-southeast-2`.
+- kind and kubectl, only for the Kubernetes exercise. No cluster is required to read the manifests.
 
 ## Run the app
-
-Requires Node.js 22 or newer.
 
 ```bash
 npm start
@@ -260,7 +265,21 @@ Open them at:
 - http://localhost:3000/d/beacon-host
 - http://localhost:3000/d/beacon-containers
 
-Take one screenshot of each page for the assessment evidence.
+![Application dashboard](docs/screenshots/application.png)
+
+![Host dashboard](docs/screenshots/host.png)
+
+![Containers dashboard](docs/screenshots/containers.png)
+
+### An error spike
+
+The Application dashboard is the place to start. The error-rate panel counts only responses with status 500 or higher. A 404 increases the request rate and shows up in the log panel, and it does not move the error rate.
+
+1. Check whether the request rate jumped at the same time. A higher rate with a flat error rate is load, not failures.
+2. Read the latency panel. If p95 jumped with the errors, the process is slow as well as failing. If latency stayed at a few milliseconds, the failures are fast rejections.
+3. Use the log panel on the same page. The query `{service="beacon"} | json | status >= 500` keeps the failing lines. `path`, `method`, and `status` are inside the JSON line, not indexed labels, so the filter happens after the line is parsed.
+4. If the logs show the process stopping or running out of memory, open the Containers dashboard and compare Beacon's memory with its 128 MB limit. The Host dashboard shows whether the machine itself was out of CPU, memory, or disk.
+5. The error-rate alert waits until more than 5 percent of requests fail for 5 minutes, and only when traffic is above 0.1 requests per second. A single 500 during a quiet period is visible on the dashboard before that alert fires.
 
 ## Alerts
 
@@ -365,3 +384,101 @@ Scrapes of `/metrics` are left out of these numbers. Counting them would make th
 4. The process writes a JSON log line with `"message":"server stopped"` and exits with code `0`.
 
 A second signal while shutdown is already running is ignored. If open requests do not finish within 10 seconds, the process logs `shutdown timed out` and exits with code `1`.
+
+## Architecture
+
+A commit reaches a running container only after the pull-request checks pass and `main` builds an image. The EC2 path and the local Kubernetes path both run that application. Metrics and logs meet in Grafana.
+
+```mermaid
+flowchart TB
+  subgraph delivery [Delivery]
+    commit[git push] --> pr[Pull request: lint, test, hadolint, ShellCheck, Trivy]
+    pr --> mainpush[Push to main]
+    mainpush --> ghcr["GHCR image, tag sha-commit"]
+    ghcr --> ssm[Session Manager]
+    ssm --> ec2[EC2 container]
+    ssm -->|health check fails| previous[Previous image]
+    localimage[beacon:local] --> kind[Local kind cluster]
+  end
+  subgraph observe [Local observability]
+    beacon[Beacon container] --> prom[Prometheus]
+    node[Node Exporter] --> prom
+    cadvisor[cAdvisor] --> prom
+    beacon --> alloy[Alloy]
+    alloy --> loki[Loki]
+    prom --> grafana[Grafana]
+    loki --> grafana
+  end
+```
+
+Locally, Compose runs Beacon and the six monitoring processes on one Docker network. Grafana is the only monitoring port published on the machine, and it is bound to `127.0.0.1:3000`. Prometheus scrapes Beacon, Node Exporter, and cAdvisor. Alloy reads Beacon's JSON logs from Docker and pushes them to Loki.
+
+## Design decisions
+
+**Distroless Debian 13.** The final image has Node and the application, no shell, and no package manager. It runs as uid 65532. The Debian 12 distroless tag still carried a critical OpenSSL finding, CVE-2026-31789, so the final stage uses the Debian 13 non-root image, which scanned clean of high and critical findings. The built image is 146 MB. Dependencies are installed with `npm ci` from the lockfile in the build stage, and ESLint stays out of the runtime image.
+
+**EC2, not ECS or EKS, for the cloud target.** The application is one container with no private dependencies. An EC2 instance in the default VPC, with Docker installed by user data, is enough to serve it and to show a real deploy and rollback. ECS would remove the host patching, and EKS would add a control plane, node groups, and an ingress controller. Those are the right tools for a larger fleet. This repository shows the Kubernetes shape separately, on a local kind cluster, where a rolling update and `kubectl rollout undo` can be demonstrated without that cost.
+
+**Tags.** Every release is `sha-<commit>` and the version from `package.json`. There is no `latest` tag. The SHA tag is the one the deploy job runs, and it is the name to put back if a deploy is rolled back by hand. The version tag can move if that version is built again.
+
+**Secrets.** Nothing confidential is committed. Grafana's admin password is `GRAFANA_ADMIN_PASSWORD` in `.env`. The Kubernetes `APP_TOKEN` is created on the cluster with `kubectl create secret`. AWS credentials are not stored in the repository or on the instance. GitHub Actions assumes `AWS_DEPLOY_ROLE_ARN` with OpenID Connect, and the instance role is attached by Terraform. The state bucket blocks public access and stores the state encrypted.
+
+**Log labels.** Alloy indexes `service`, `container`, `level`, and `environment`. Each of those has a handful of values. `path` can be any URL, so it stays inside the JSON line and is filtered in the query with `| json`. Loki also copies `service` into `service_name`. Indexing the container id would create a new stream on every recreate, so the stable Compose name is used instead.
+
+**Retention.** Prometheus keeps samples for 15 days. Loki keeps logs for 7 days. Logs are larger than the numeric samples, and a week is enough to debug a deploy.
+
+**Region.** This AWS account can create regional resources only in Asia Pacific (Sydney). The stack, the state bucket, and the lock table are all in `ap-southeast-2`.
+
+## Deployment and rollback
+
+A push to `main` builds `linux/amd64` and `linux/arm64`, pushes both tags to GHCR, and then deploys the SHA tag to the running staging instance. Production is the same Terraform code with a different state file and `enable_github_deploy = false`. This workflow does not update production.
+
+Session Manager runs `scripts/deploy-beacon.sh` on the instance. The script remembers the image that is already running, starts the new container, and calls `http://127.0.0.1:8080/health`. The GitHub runner then calls `http://<public-ip>:8080/health`. If either check fails, the script starts the previous image and the job fails. The red run is the signal that the new tag did not stay in service.
+
+The first deploy has no previous container to restore. A failed health check then leaves the job red without a container to put back. Later deploys have the image user data or the last successful job started.
+
+On the local cluster, `kubectl set image` starts a new pod before the old one is removed, because `maxUnavailable` is 0. `kubectl rollout undo` returns the pods to the previous template. The commands and the result of that exercise are in the Kubernetes section above. `kubectl rollout undo` does not rewrite the last-applied annotation, so a later `kubectl apply -f k8s/` is what puts the files and the cluster back in agreement.
+
+## Security
+
+The instance security group allows inbound TCP 8080 only. SSH is not open. Outbound traffic is TCP 443, for package installs, the image pull, CloudWatch, and Session Manager, and UDP 53 for DNS. The instance requires IMDSv2, and the root volume is encrypted.
+
+The instance role can write to this stack's log group and can open a Session Manager session. It has no permission to change infrastructure. The GitHub deploy role can describe instances and can run `AWS-RunShellScript` only on instances tagged `Project=beacon` for that environment. It cannot be assumed from a pull request. The trust policy allows `refs/heads/main` only.
+
+The container image is scanned on every pull request. A critical finding fails the job. Hadolint, ShellCheck, and ESLint run in the same workflow. The runtime image is distroless and runs as a non-root user.
+
+In Kubernetes the container runs as uid 65532, drops all capabilities, and uses a read-only root filesystem. `/tmp` and `/home/nonroot` are empty volumes. `APP_TOKEN` is a Secret created at apply time.
+
+Grafana is the only monitoring service with a published port, and that port is bound to localhost. Prometheus, Loki, Alloy, Node Exporter, and cAdvisor stay on the Docker network. The Grafana admin password comes from the environment. Sign-up is disabled.
+
+cAdvisor is privileged because it has to read Docker's container state. Node Exporter gets read-only mounts of `/proc`, `/sys`, and `/`, and it shares the host process namespace. Alloy runs as root so it can use the Docker socket, whose group id differs by machine. Beacon itself gets none of that access. The choices are specific to collecting host and container telemetry on a local Docker engine.
+
+## Cost
+
+List prices for one t3.micro in Asia Pacific (Sydney), running all month. These are on-demand prices, not a quote, and they do not include tax.
+
+| Item | Estimate |
+| --- | --- |
+| t3.micro, 730 hours at $0.0132 | $9.64 |
+| One public IPv4 address, 730 hours at $0.005 | $3.65 |
+| 8 GB gp3 root volume | about $0.80 |
+| CloudWatch Logs, 14-day retention, light traffic | under $1 |
+| S3 state and the DynamoDB lock table | under $1 |
+| **One environment, always on** | **about $16** |
+
+A second environment that is also left running costs about the same again. There is no load balancer and no NAT gateway. Those two services would each cost more than the instance. Data out stays inside the 100 GB free tier for this application.
+
+The account's free-plan credits can cover a short staging run. Destroy the instance when the deploy evidence is saved. The state bucket and lock table are cheap and should stay, because the state lives in the bucket.
+
+## With more time
+
+- Run the deploy against a private image, with the instance allowed to pull from GHCR, instead of making the package public.
+- Add a notification route for the four alerts. The rules are evaluated, and nothing is emailed.
+- Page on the `system_health.sh` exit code, and run it on the EC2 host as well as documenting the timer.
+- Put the application behind a load balancer in private subnets, and stop publishing port 8080 to the internet.
+- Load `src/config.js`, `src/logger.js`, and `src/index.js` in the unit tests. Coverage today counts only the files the endpoint tests import.
+- Separate production deploys from staging, with a manual approval, instead of leaving production as Terraform that this workflow does not apply.
+
+## AI tools
+
+I used Cursor's coding assistant while building this repository. It drafted changes, and I ran the commands and checked the results. I can explain the application, the workflows, the Terraform, the Kubernetes manifests, the monitoring stack, and the health script.
