@@ -205,7 +205,7 @@ The service restarts unless you stop it yourself. Docker calls `GET /health` eve
 
 ## Prometheus
 
-`docker compose up` starts only Beacon. The monitoring profile starts Prometheus, Node Exporter, cAdvisor, and Grafana together. Grafana refuses to start until `GRAFANA_ADMIN_PASSWORD` is set, so create `.env` first. The commands are in the Grafana section below.
+`docker compose up` starts only Beacon. The monitoring profile starts Prometheus, Node Exporter, cAdvisor, Grafana, Loki, and Alloy together. Grafana refuses to start until `GRAFANA_ADMIN_PASSWORD` is set, so create `.env` first. The commands are in the Grafana section below.
 
 Prometheus reads `monitoring/prometheus.yml` and, every 15 seconds, collects three jobs:
 
@@ -213,7 +213,7 @@ Prometheus reads `monitoring/prometheus.yml` and, every 15 seconds, collects thr
 - `node` at `node-exporter:9100`, the laptop's CPU, memory, disk, and network.
 - `cadvisor` at `cadvisor:8080`, CPU and memory for each container.
 
-Those names work only on the internal Docker network. None of Prometheus, Node Exporter, or cAdvisor publishes a port to your machine. Prometheus listens on port 9090 inside the Docker network so Grafana can reach `prometheus:9090`. That port is not mapped to the laptop. Prometheus keeps samples for 15 days, then deletes older ones.
+Those names work only on the internal Docker network. Prometheus, Node Exporter, cAdvisor, Loki, and Alloy do not publish a port to your machine. Prometheus listens on port 9090 inside the Docker network so Grafana can reach `prometheus:9090`. That port is not mapped to the laptop. Prometheus keeps samples for 15 days, then deletes older ones.
 
 Node Exporter needs to see the host, so it is given read-only views of `/proc`, `/sys`, and `/`, and it shares the host's process list (`pid: host`). cAdvisor needs to see Docker's containers, so it is privileged and can read `/var/run`, `/sys`, `/var/lib/docker`, and `/dev/disk`. Those mounts are read-only except for the privileged process itself. Beacon does not get any of that access.
 
@@ -231,7 +231,26 @@ docker compose --profile monitoring up
 
 Open http://localhost:3000 and sign in as `admin` with the password from `.env`. `.env` is gitignored. Sign-up is turned off, so there is no second account.
 
-`monitoring/grafana/provisioning/datasources/prometheus.yml` adds Prometheus as the default data source. Grafana reads that file at startup. The data source is not editable in the UI, so the file stays the source of truth. Grafana asks Prometheus at `http://prometheus:9090` over the Docker network. There are no dashboards yet, so there is nothing to screenshot.
+`monitoring/grafana/provisioning/datasources/prometheus.yml` adds Prometheus as the default data source. `loki.yml` in the same directory adds Loki. Grafana reads both files at startup. The data sources are not editable in the UI, so the files stay the source of truth. Grafana asks Prometheus at `http://prometheus:9090` and Loki at `http://loki:3100`, both over the Docker network. There are no dashboards yet, so there is nothing to screenshot.
+
+## Logs
+
+Beacon writes one JSON object per line to stdout. Alloy reads those lines from Docker and pushes them to Loki. Loki stores them. Grafana reads them through the Loki data source.
+
+Alloy's config is `monitoring/alloy/config.alloy`. Every 5 seconds it asks Docker which containers exist. It keeps the Compose service named `beacon` and ignores the rest, so Prometheus, Grafana, and Alloy's own logs are not stored. The labels Loki indexes are:
+
+- `service`, always `beacon`
+- `container`, the Compose container name `beacon` (this name stays the same; the container id changes on every recreate and is not a label)
+- `level`, from the JSON field `level` (`info`, `warn`, or `error`)
+- `environment`, from the JSON field `environment`
+
+Loki also copies `service` into its own label `service_name`. That is still one value, `beacon`.
+
+`path`, `method`, `status`, `duration_ms`, and `message` stay inside the log line. A request path can be any URL, so indexing it would create a new stream for every path. In Grafana Explore, filter those fields after the line is parsed, for example `{service="beacon"} | json | path="/"`.
+
+Loki keeps logs for 7 days (`168h`), then the compactor deletes them. Logs are larger than Prometheus samples, and a week is enough to debug a deploy. The data lives in the `loki-data` volume. Loki and Alloy do not report usage statistics to Grafana Labs.
+
+The Alloy image runs as root because the Docker socket on this machine is owned by root and the `docker` group. That group number is different on every computer, so a fixed non-root user would not be portable. Alloy has no host port. It mounts the Docker socket and nothing else from the host.
 
 ## Configuration
 
