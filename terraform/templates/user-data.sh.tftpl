@@ -1,8 +1,18 @@
 #!/bin/bash
 set -euo pipefail
 
-dnf install -y docker
+dnf install -y docker amazon-ssm-agent
 systemctl enable --now docker
+systemctl enable --now amazon-ssm-agent
+
+# The instance role can be missing from IMDS for the first minute.
+token=$(curl -fsS -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600")
+for _ in $(seq 1 30); do
+  if curl -fsS -H "X-aws-ec2-metadata-token: $token" http://169.254.169.254/latest/meta-data/iam/security-credentials/ >/dev/null; then
+    break
+  fi
+  sleep 2
+done
 
 docker run -d \
   --name beacon \

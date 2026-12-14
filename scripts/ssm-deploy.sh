@@ -31,6 +31,25 @@ if [[ -z "$public_ip" || "$public_ip" == "null" ]]; then
 fi
 echo "instance=${instance_id} ip=${public_ip}"
 
+echo "Waiting for the SSM agent"
+online=0
+for _ in $(seq 1 36); do
+  ping_status=$(aws ssm describe-instance-information \
+    --region "$AWS_REGION" \
+    --filters "Key=InstanceIds,Values=${instance_id}" \
+    --query 'InstanceInformationList[0].PingStatus' \
+    --output text)
+  if [[ "$ping_status" == "Online" ]]; then
+    online=1
+    break
+  fi
+  sleep 10
+done
+if [[ "$online" != "1" ]]; then
+  echo "Instance ${instance_id} is running, but the SSM agent is not online."
+  exit 1
+fi
+
 send_script() {
   local rollback_flag=$1
   local target_image=$2

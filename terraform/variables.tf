@@ -51,7 +51,13 @@ variable "enable_github_deploy" {
 }
 
 variable "github_repository" {
-  description = "GitHub repository allowed to deploy, as owner/name. Only pushes to main can assume the role."
+  description = "GitHub repository allowed to deploy, as owner/name. Used in documentation. The trust policy matches github_oidc_subject."
   type        = string
   default     = "hmrafid/beacon"
+}
+
+variable "github_oidc_subject" {
+  description = "OIDC sub claim allowed to assume the deploy role. Repositories created after 15 July 2026 use owner and repository ids, for example repo:hmrafid@61577824/beacon@1493776305:ref:refs/heads/main."
+  type        = string
+  default     = "repo:hmrafid@61577824/beacon@1493776305:ref:refs/heads/main"
 }

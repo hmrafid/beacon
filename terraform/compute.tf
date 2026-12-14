@@ -3,8 +3,9 @@ data "aws_ami" "amazon_linux" {
   owners      = ["amazon"]
 
   filter {
-    name   = "name"
-    values = ["al2023-ami-*-x86_64"]
+    name = "name"
+    # The broader al2023-ami-*-x86_64 pattern also matches the minimal AMI, which has no SSM agent.
+    values = ["al2023-ami-2023.*-kernel-6.12-x86_64"]
   }
 
   filter {
@@ -30,6 +31,7 @@ resource "aws_instance" "beacon" {
     log_group       = aws_cloudwatch_log_group.beacon.name
     container_image = var.container_image
   })
+  user_data_replace_on_change = true
 
   metadata_options {
     http_endpoint = "enabled"

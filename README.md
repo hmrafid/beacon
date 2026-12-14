@@ -443,7 +443,7 @@ On the local cluster, `kubectl set image` starts a new pod before the old one is
 
 The instance security group allows inbound TCP 8080 only. SSH is not open. Outbound traffic is TCP 443, for package installs, the image pull, CloudWatch, and Session Manager, and UDP 53 for DNS. The instance requires IMDSv2, and the root volume is encrypted.
 
-The instance role can write to this stack's log group and can open a Session Manager session. It has no permission to change infrastructure. The GitHub deploy role can describe instances and can run `AWS-RunShellScript` only on instances tagged `Project=beacon` for that environment. It cannot be assumed from a pull request. The trust policy allows `refs/heads/main` only.
+The instance role can write to this stack's log group and can open a Session Manager session. It has no permission to change infrastructure. The GitHub deploy role can describe instances and can run `AWS-RunShellScript` only on instances tagged `Project=beacon` for that environment. It cannot be assumed from a pull request. The trust policy allows one subject, `repo:hmrafid@61577824/beacon@1493776305:ref:refs/heads/main`. This repository was created after 15 July 2026, so GitHub puts the account id and the repository id in that subject. The older `repo:hmrafid/beacon:...` form is rejected.
 
 The container image is scanned on every pull request. A critical finding fails the job. Hadolint, ShellCheck, and ESLint run in the same workflow. The runtime image is distroless and runs as a non-root user.
 
