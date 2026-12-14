@@ -1,7 +1,7 @@
 variable "aws_region" {
   description = "Region for the state bucket and lock table."
   type        = string
-  default     = "us-east-1"
+  default     = "ap-southeast-2"
 }
 
 variable "state_bucket_name" {

@@ -62,7 +62,7 @@ This workflow publishes the image. It does not deploy it to a server yet.
 
 ## Terraform
 
-The AWS account is not active yet, so nothing in this section has been applied. The files under `terraform/` are ready for a later `plan` and `apply`.
+This account was created with the new AWS free plan. AWS places that project in an organization it manages and allows regional resources only in the project's home region. For this account that region is Asia Pacific (Sydney), `ap-southeast-2`. Create the bucket, the lock table, and the instance there. `us-east-1` is denied by that organization policy even for the root user.
 
 `terraform/` describes one small deployment target:
 

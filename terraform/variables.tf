@@ -11,7 +11,7 @@ variable "environment" {
 variable "aws_region" {
   description = "AWS region for this stack."
   type        = string
-  default     = "us-east-1"
+  default     = "ap-southeast-2"
 }
 
 variable "vpc_id" {
@@ -21,7 +21,7 @@ variable "vpc_id" {
 }
 
 variable "instance_type" {
-  description = "EC2 instance size. t3.micro fits the AWS free tier in us-east-1."
+  description = "EC2 instance size. t3.micro is a small instance and stays within a modest free-plan credit budget."
   type        = string
   default     = "t3.micro"
 }
