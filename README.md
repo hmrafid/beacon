@@ -67,7 +67,7 @@ The image is `ghcr.io/hmrafid/beacon`. Each push receives two tags:
 
 There is no `latest` tag. The version tag can move if that version is built again. The SHA tag stays on the commit that produced it.
 
-No extra secret is required to publish. Actions provides `GITHUB_TOKEN`, and the workflow grants it `packages: write` so it can push to GHCR. The first push creates the package. GitHub keeps a new package private until you change its visibility. The EC2 instance pulls the image without a registry password, so the package must be public. Mark it public in the repository's package settings.
+No extra secret is required to publish. Actions provides `GITHUB_TOKEN`, and the workflow grants it `packages: write` so it can push to GHCR. The first push creates the package. The EC2 instance pulls the image without a registry password, so the package must be public. Mark it public in the repository's package settings.
 
 After the image is published, the same workflow deploys `sha-<commit>` to the running staging instance. It does not deploy production. GitHub assumes the role in the repository variable `AWS_DEPLOY_ROLE_ARN` through OpenID Connect. There is no stored AWS access key. Terraform output `deploy_role_arn` is the value of that variable. Set `enable_github_deploy` on one environment only, because the GitHub identity provider is account-wide. A second environment leaves it false.
 
