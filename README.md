@@ -123,7 +123,7 @@ terraform -chdir=terraform/bootstrap validate
 
 ## Kubernetes
 
-The manifests in `k8s/` run Beacon on a local cluster (kind, minikube, or k3d). No cluster is required to read them. This machine does not have one yet, so they have not been applied.
+The manifests in `k8s/` run Beacon on a local cluster (kind, minikube, or k3d). No cluster is required to read them.
 
 The Deployment keeps 2 pods. A rolling update starts a new pod before it removes an old one (`maxUnavailable: 0`), and a pod only counts as available after `/health` succeeds. That is what makes the update zero-downtime. Each container asks for 100m CPU and 64Mi of memory, and it is capped at 500m CPU and 128Mi. It runs as uid 65532, which is the distroless `nonroot` user, with a read-only root filesystem. `/tmp` and `/home/nonroot` are small empty volumes so Node can write temporary files without making the rest of the filesystem writable.
 
